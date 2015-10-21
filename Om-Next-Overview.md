@@ -1,4 +1,4 @@
-# **WARNING: THIS DOCUMENT HAS NOT BEEN REVIEWED/APPROVED BY DAVID. IT MAY CONTAIN INCORRECT OR MISLEADING INFORMATION**
+# **WARNING: THIS DOCUMENT HAS NOT BEEN REVIEWED/APPROVED BY DAVID. IT MAY CONTAIN INCORRECT OR MISLEADING INFORMATION. THIS DOCUMENT IS BASED ON OM-1.0-ALPHA3.**
 
 Also, refresh your browser often. I'm pushing very frequent commits to this file
 at the moment.
@@ -797,12 +797,14 @@ Of course, as before, you probably want to use a multimethod that dispatches
 on key instead of some monolith.
 
 **NOTE:** We're just talking state changes at the moment. There is more to say
-about how this works with the UI...there are more requirements.
+about how this works with the UI...there are more requirements, such as the
+inclusion of a query in the return value.
 
 ### Mutation Example (sans UI)
 
 The [[Quick Start (om.next)]] has already covered a mutation example, but
-for completeness, we'll include another sample here:
+for completeness, we'll include another sample here to build it up from
+pieces:
 
 ```clj
 (def app-state (atom {:count 0}))
@@ -827,12 +829,16 @@ Now every time you run a `transact!` like this:
 
 the contents of `@app-state` will go up by amount `n`.
 
-*IMPORTANT*: You should not, in general, call `transact!` directly on the
-reconciler. Such a call is legal, but ...(*HELP*: someone tell me the
-badness. I know "David says don't do it, normally", but I cannot explain why.
-Does it cause a full re-render? I don't have all the facts here...I'm vamping).
+*NOTE*: You should not, in general, call `transact!` directly on the
+reconciler. Such a call is legal, but Om Next uses the current UI tree-path
+of the component to help it figure out what in the UI should update. If you
+call it from the reconciler directly you lose that context. If you are not in
+the context of the UI, then the API is NOT stable on how you should push in the
+change. The function `merge!` may be where "remote control" lands.
 
 ### Notes on Mutate
+
+*FIXME*: These notes probably go with normalization.
 
 So far, I'm aware of some restrictions:
 
@@ -843,55 +849,67 @@ So far, I'm aware of some restrictions:
 
 ### More of the Mutate Story
 
-Om Next needs a little help from your mutation function. Sure, it is simple for
+Om Next needs a little help from you during mutation. Sure, it is simple for
 you to go about writing new random bits of data into your app state, but Om Next
 can't read your mind (or your code, even though the latter might be
 possible...it *is* Clojurescript, after all).  
 
-The indexer and declared Ident in the UI code give it some ability to figure out
-what changed, but since your read functions could in fact do any number of
-interesting things (like derive aggregates) there is no way to completely
-automate the re-render of the UI (except by doing the pathalogical thing and
-re-render it all!).
+However, what it *can* read certainly includes something you explicitly tell it
+when you do a mutation. The primary thing you *want* to tell it (in addition to
+the mutation itself) is the local component instance that is asking for the
+change.
 
-For your UI to work properly, you need to give Om Next some hints about what
-you changed. This is the purpose of the `:value` attribute in the return
-value of mutate (which I've elided to this point):
+When you do that, you automatically enable it to read:
+- The declared "identity" of the *data* being used to render the component (via `Ident`)
+- The "query path" of the data being used in the render. I'll explain this shortly.
+- The React Class of the component.
+- The Query of the component.
+- The Query parameters in use on the component instance.
+- Other bits and pieces, like component local state.
 
-(defmethod mutate 'counter/add [{:keys [state]} key params]
-  (let [n (or (:n params) 1)]
-    { :action (fn [] (swap! state update :count (partial + n)))
-      :value [:count] }
-    ))
+The indexer tracks all of the UI classes and component instances by various
+keys (including many of the above), so this plethora of information can be used
+to quickly locate UI components that are affected by mutations.
 
-*HELP*: I know `:value` is a query, but I'm not clear on the details (and I 
-know they are not complete). I'm pretty sure it ends up being used as a key into
-the indexer to try to find components that rendered the data, but does it need
-to have the recursive bits?
+Even then, it is possible (even likely) that the component on which you
+want to trigger a change (e.g. some button-like thing) may not
+actually *be* at a location in the UI tree that has much to do
+with the state being changed. If you run `transact!` there, you lose
+all of the context that might be used for Om Next to decide
+what to re-render. If that component has no query (stateless) then it is
+*forbidden* to run `transact!` from that context. (you will get an error).
 
-### Calling transact
+So, at the time of this writing there are some general rules 
+(that are **changing and evolving**). Currently, the rules are:
 
-The general rule for calling `transact!` is to invoke it within a component
-instance that conceptually owns the target data of the mutation. The first
-argument to `transact!` is that component:
+- Run `transact!` from the body of a *stateful* component (one with
+a query) that is at the root of any UI elements the mutation might affect. This
+is a hard rule to state clearly, but consider that some action in a child that
+deletes, say, an item in a collection should call `transact!`
+from the component that asked for the collection.
+- Include a query in the *result* of your mutate that helps Om Next
+understand what the mutation is changing.
+
+Let's look at these in detail.
+
+#### Location Location Location: Running `transact!`
+
+The signature is simple enough:
 
 ```clj
-(defui Thing
-  static om/IQuery
-  (query [this] '[:boo])
-  Object
-  (render [this]
-      (dom/button #js { :onClick #(transact! this '[(change-boo)]) } )))
+(om/transact! component-instance-or-reconciler tx)
 ```
 
-Components with no IQuery declaration should not invoke it, but instead should
-use callbacks. Subcomponents that wish to affect parents should do the same.
-This means simply passing a lambda through props.
+where tx is a vector containing mutations. For example,
 
-*Side note*: In discusson on the #om slack channel, it seems that it is likely
-as the indexer matures it may become possible to declare more abstractly what
-a component relies on such that Om Next can fully derive the UI update set. If
-this works out the rules around `transact!` will likely improve.
+```clj
+(om/transact! this `[(friends/unfriend! {:who 42})])
+```
+
+but as usual, the devil is in the details.
+
+To go any futher, we are going to actually have to build some
+UI (or at least UI-attached queries).
 
 ## The UI (finally!!!)
 
