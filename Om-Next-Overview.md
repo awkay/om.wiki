@@ -933,38 +933,39 @@ In this section I want to make sure you understand:
 - How to force additional UI updates (possible hack) when using `transact!`
 - A bit more on Ident
 
-### The Query and the UI Structure
+### The Query, The Query Result, and the UI Structure
 
 When you create component classes (defui) you specify queries on them. These queries
 can include sub-component queries (since they are statically available). Thus,
-your UI will have a "UI Tree" structure (A renders B renders C) and a *separate* but 
-related UI Query Tree (A asks for stuff that C wants, and B just happens to be in
-the middle):
+your UI will have a "UI Rendering Tree" structure (A renders B renders C) and a *separate* but 
+related "UI Query Tree" (A asks for stuff that C wants):
 
 ```clj
-(defui C 
-   static om/IQuery
-   (query [this] [:attr])
-   ...)
+(defui C
+       static om/IQuery
+       (query [this] [:attr])
+       Object
+       (render [this]
+               (dom/li nil "Hi" (-> this (om/props) :attr))))
 
-(def c (om/factory C))
+(def c (om/factory C {:keyfn :attr}))
 
 (defui B
-   Object
-   (render [this] (c (om/props this))))
+       Object
+       (render [this] (c (om/props this))))
 
 (def b (om/factory B))
 
 (defui A
-   static om/IQuery
-   (query [this] [:stuff {:c-stuff (om/get-query C) }])
-   Object
-   (render [this] 
-      (let [c-items (-> this om/props :c-stuff)]
-         (dom/ul nil (mapv b c-items)))))
+       static om/IQuery
+       (query [this] [:stuff {:c-stuff (om/get-query C)}])
+       Object
+       (render [this]
+               (let [c-items (-> this om/props :c-stuff)]
+                 (dom/ul nil (mapv b c-items)))))
 ```
 
-If you render this UI, then any number of C components might render 
+If you render this UI, then any number of B/C components might render 
 (because the top-level query is a join). 
 
 Let's say your query result is:
@@ -973,7 +974,7 @@ Let's say your query result is:
 [:stuff 42 :c-stuff [ {:attr 1} {:attr 2} ]]
 ```
 
-then you can imagine that as a result *tree* that looks like:
+then you can imagine that the *query result tree* looks like:
 
 ```
          {:stuff 42 :c-stuff [ \ ] }
@@ -983,12 +984,33 @@ then you can imagine that as a result *tree* that looks like:
 ```
 
 The *path* to the top-level query result (as you might use in `get-in`) is [], the
-path to the vector is `[:c-stuff]`, and the tree path to `{ :attr 2 }` is `[:c-stuff 1]`.
+path to the vector is `[:c-stuff]`, and the path to `{ :attr 2 }` is `[:c-stuff 1]`.
 
-*IMPLEMENTATION DETAIL (may change)*: Here's the cool part: when the parser has
-finished parsing the query (and has the result), it annotates the specific bits
-of the result with metadata that indicates the path for each bit. In other
-words the tree shown above on the query result has that path information
-attached to each node. Thus, the component instance (on the screen) knows
-what part of the query it uses, and how it relates to the parents' queries.
+Here's the cool part: when the parser has finished parsing the query (and has
+the result), it recursively annotates the specific bits of the result with metadata that
+indicates the path for each bit. Try this:
+
+```clj
+(def app-state (atom {:c-stuff [{:attr 1} {:attr 2}]}))
+(defmulti read om/dispatch)
+(defmethod read :stuff [env key params] { :value 42 })
+(defmethod read :c-stuff [env key params] { :value (get @(:state env) key) })
+(def parser (om/parser {:read read}))
+
+(meta (-> (parser {:state app-state} (om/get-query A)) :c-stuff (get 0)))
+;; output is: { :om-path [:c-stuff 0] }
+```
+
+In other words the tree shown above (graphically) on the query result is
+annotated at each node with the path to that node. Therefore when you pass the
+data through the UI tree the props can see that (extra) side information in the
+metadata of the properties. More importantly, the **plumbing of Om Next** can
+see this information.
+
+Thus, the component instance (on the screen) knows what part of the query it
+uses, and how it relates to the parents' queries.  If you examine the `this`
+parameter in `render` of C you'll see it has a nested property called
+`omcljs$path`. If you render a list of them each will have the correct *query
+path* even though it is nested at some arbitrary depth in the *UI tree*.
+
 
