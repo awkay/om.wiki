@@ -932,3 +932,63 @@ In this section I want to make sure you understand:
 - Proper use of `transact!`
 - How to force additional UI updates (possible hack) when using `transact!`
 - A bit more on Ident
+
+### The Query and the UI Structure
+
+When you create component classes (defui) you specify queries on them. These queries
+can include sub-component queries (since they are statically available). Thus,
+your UI will have a "UI Tree" structure (A renders B renders C) and a *separate* but 
+related UI Query Tree (A asks for stuff that C wants, and B just happens to be in
+the middle):
+
+```clj
+(defui C 
+   static om/IQuery
+   (query [this] [:attr])
+   ...)
+
+(def c (om/factory C))
+
+(defui B
+   Object
+   (render [this] (c (om/props this))))
+
+(def b (om/factory B))
+
+(defui A
+   static om/IQuery
+   (query [this] [:stuff {:c-stuff (om/get-query C) }])
+   Object
+   (render [this] 
+      (let [c-items (-> this om/props :c-stuff)]
+         (dom/ul nil (mapv b c-items)))))
+```
+
+If you render this UI, then any number of C components might render 
+(because the top-level query is a join). 
+
+Let's say your query result is:
+
+```clj
+[:stuff 42 :c-stuff [ {:attr 1} {:attr 2} ]]
+```
+
+then you can imagine that as a result *tree* that looks like:
+
+```
+         {:stuff 42 :c-stuff [ \ ] }
+                               |\
+                               | \
+                     { :attr 1 }  { :attr 2 }
+```
+
+The *path* to the top-level query result (as you might use in `get-in`) is [], the
+path to the vector is `[:c-stuff]`, and the tree path to `{ :attr 2 }` is `[:c-stuff 1]`.
+
+*IMPLEMENTATION DETAIL (may change)*: Here's the cool part: when the parser has
+finished parsing the query (and has the result), it annotates the specific bits
+of the result with metadata that indicates the path for each bit. In other
+words the tree shown above on the query result has that path information
+attached to each node. Thus, the component instance (on the screen) knows
+what part of the query it uses, and how it relates to the parents' queries.
+
