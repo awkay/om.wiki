@@ -1,6 +1,6 @@
 # **WARNING: THIS DOCUMENT HAS NOT BEEN REVIEWED/APPROVED BY DAVID. IT MAY
 CONTAIN INCORRECT OR MISLEADING INFORMATION. THIS DOCUMENT IS BASED ON
-OM-1.0-ALPHA3.**
+OM-1.0-ALPHA4.**
 
 Also, refresh your browser often. I'm pushing very frequent commits to this file
 at the moment.
@@ -26,7 +26,8 @@ can do that.
 
 ### Setting Up
 
-Please follow the basic setup (to Checkpoint) in [[Quick Start (om.next)]].
+Please follow the basic setup (to Checkpoint) in the Datascript example (since we use
+that as a dependency here). 
 
 ### An Example
 
