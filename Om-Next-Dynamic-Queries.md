@@ -5,13 +5,6 @@ OM-1.0-ALPHA4.**
 Also, refresh your browser often. I'm pushing very frequent commits to this file
 at the moment.
 
-## WARNING NUMBER 2
-
-This document intends to cover the basics of Om Next dynamic queries, which may
-not even exist yet. At the very least the API is incomplete and evolving, and I
-do not claim to be able to read David's mind. I'm even, at the moment, assuming
-I know what the term "dynamic queries" means.
-
 ## Introduction
 
 Dynamic queries is a feature whereby you can change the details of the UI query
@@ -21,8 +14,7 @@ already seen query parameters.
 The basic idea with dynamic queries is to vary the actual structure or content
 of the query, instead of just passing data to your read function parameters.
 
-So, let's set up our tutorial template code, and see if we
-can do that.
+So, let's set up our tutorial template code, and see if we can do that.
 
 ### Setting Up
 
@@ -30,6 +22,8 @@ Please follow the basic setup (to Checkpoint) in the Datascript example (since w
 that as a dependency here). 
 
 ### An Example
+
+More to come...the example below works (if I've copy/pasted correctly)
 
 ```clj
 (ns om-tutorial.core
