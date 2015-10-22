@@ -19,7 +19,7 @@
 * [[Remote Synchronization Tutorial]], NOT DONE
 * [[Documentation (om.next)]], NOT DONE
 
-## Om BETA DOCS (NOT SANCTIONED)
+## UNSANCTIONED Om Next Docs
 
 * [[Om Next Overview]], BASED ON ALPHA 3.
 * [[Om Next Dynamic Queries]], BASED ON ALPHA 3.
