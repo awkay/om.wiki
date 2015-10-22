@@ -74,6 +74,10 @@ For reference, here are the defined grammar elements:
 
 with additional ones on the way.
 
+*RECOMMENDATAION*: Even if you do not plan to use Datomic, I highly recommend
+going through the [Datomic Pull Tutorial](http://docs.datomic.com/pull.html).
+It will really help you with Om Next queries.
+
 ### Getting Started
 
 In order to get started, we'll just consider the two most common bits of query
@@ -1003,14 +1007,106 @@ indicates the path for each bit. Try this:
 
 In other words the tree shown above (graphically) on the query result is
 annotated at each node with the path to that node. Therefore when you pass the
-data through the UI tree the props can see that (extra) side information in the
+data through the UI tree the props can see the (extra) side information in the
 metadata of the properties. More importantly, the **plumbing of Om Next** can
 see this information.
 
-Thus, the component instance (on the screen) knows what part of the query it
+Thus, each component instance (on the screen) knows what part of the query it
 uses, and how it relates to the parents' queries.  If you examine the `this`
-parameter in `render` of C you'll see it has a nested property called
-`omcljs$path`. If you render a list of them each will have the correct *query
-path* even though it is nested at some arbitrary depth in the *UI tree*.
+parameter in `render` of component C you'll see it has a nested property called
+`omcljs$path`. If you render a list of them, you'll see each has the correct
+*query path* even though it is nested at some arbitrary depth in the *UI tree*.
 
+Of course, this works because you are explicitly passing the bits of the *parse
+result* down through the *UI tree*, and each bit of the parser result
+knows (via metadata) it's *query/result path* from the query/result root.
 
+**IMPORTANT:** If you do something that causes a loss of this metadata, then
+bad things will happen. An example would be trying to send a hand-generated
+map as the props to render in a stateful component. Using `assoc` is OK, since
+that preserves metadata.
+
+All of this is critical when it comes to keeping your UI in sync with
+actual app state.
+
+### Building your UI
+
+So, you now have enough information to understand how to compose a basic
+(although somewhat statically strucutred) UI:
+
+- A top-level query is required. Om Next runs the query and works in the path
+  information from the UI root. If you drop the query from your root UI node, none will run.
+- The top-level query is composed from children (who themselves may compose child queries).
+- Interstitial stateless components must pass data through the tree in a way
+that preserves the result structure (and metadata).
+- The data that you return in a query is under your control, but *must* have
+  *structure* that matches the query's structure or the whole thing falls apart.
+
+### Mutation Revisited
+
+Now we have enough of the picture to talk about mutation in general. If we step
+back and think about the problem we see that there are a number of things that
+we're concerned about when we change application state:
+
+- We don't want to actually re-render the entire DOM on each app state transition.
+- We don't even want React to have to do unnecessary VDOM diffs. We want our UI
+  to be as fast as possible.
+
+Hm. Negative assertions....we also don't want our updates to melt our chair with
+lasers. The general positive assertion about what we want to do is:
+
+**We want our UI to do the minimum number of updates that a state change requires.**
+
+Now consider the kinds of things UI's show:
+
+1. Data that comes directly from a uniquely identifiable (entity-like) thing.
+2. Data that is derived (aggregates, e.g. how many friends do I have right now?)
+3. Static data
+4. Data that is a collection of other data (recursive in nature, all items in
+  this list could appear in a collection).
+
+#### Case 1: Data coming from uniquely identifiable things
+
+This case is the easiest. If we give our UI component an Ident function:
+
+```clj
+(defui Person
+   static om/Ident
+   (ident [this props] [:people/by-id (:db/id props)])
+   ...)
+```
+
+then the Om Next indexer will remember everywhere that particular person is
+being rendered in the UI (it records this in React's `componentWillMount`):
+
+```
+                Root
+              /      \
+           friends    family
+          /                \
+   Joe [:people/by-id 4]    Joe [:people/by-id 4]
+```
+
+So, if you change any of the attributes in Person via `transact!`, the
+underlying system can look up all the places that "Joe" is on the screen
+and force updates.
+
+```
+(defui Person
+   static om/Ident
+   (ident [this props] [:people/by-id (:db/id props)])
+   static om/Query
+   (query [this] [:db/id :name :age])
+   Object
+   (render [this]
+     (let [{:keys [db/id name age]} (om/props this)
+           make-older #(om/transact! this `[(person/bump-age { :id id })])]
+       (dom/ul nil (dom/button { :onClick make-older } "Age this person")))))
+```
+
+clicking on the "Age this person" button sends off an abstract operation
+that should (you write it, remember) increment the age of the person
+with that ID. You've given `transact!` the component instance (on screen)
+which has a specific Ident (`[:people/by-id 4]` for example). Om Next
+looks in the indexer, finds all of the components that have that
+data "mounted" on the UI, and makes sure they re-render.
