@@ -1029,6 +1029,50 @@ that preserves metadata.
 All of this is critical when it comes to keeping your UI in sync with
 actual app state.
 
+### The Indexer
+
+Now that you see what kinds of thing are being recorded it is time for you
+to glance at the indexer. This is the thing that keeps track of things related
+to what's in the UI tree, and what query bits are related to those UI bits. In
+the sample UI from the UI Structure section above, running a render
+ with the following state:
+
+```clj
+[:stuff 42 :c-stuff [ {:attr 1} {:attr 2} ]]
+```
+
+results in the following indexer content:
+
+```clj
+{:class->components ; index of the mounted components, by class
+ {om-tutorial.core/A #{#object[om-tutorial.core.A]},
+  om-tutorial.core/B #{#object[om-tutorial.core.B] #object[om-tutorial.core.B]},
+  om-tutorial.core/C #{#object[om-tutorial.core.C] #object[om-tutorial.core.C]}},
+ :ref->components {}, ; index of the mounted component, by Ident
+ :prop->classes ; index of the property names to the classes that query them
+ {:stuff #{om-tutorial.core/A},
+  :c-stuff #{om-tutorial.core/A},
+  :attr #{om-tutorial.core/C}},
+ :class-path->query ; index of queries based on static class path (zipper)
+ {[om-tutorial.core/A] #{[[:stuff {:c-stuff [:attr]}] nil]},
+  [om-tutorial.core/A om-tutorial.core/C]
+  #{[[:attr]
+     {:l [:c-stuff],
+      :pnodes
+      [[{:c-stuff [:attr]}] {:c-stuff [:attr]} [:c-stuff [:attr]]],
+      :ppath
+      {:l [],
+       :pnodes [[{:c-stuff [:attr]}] {:c-stuff [:attr]}],
+       :ppath
+       {:l [], :pnodes [[{:c-stuff [:attr]}]], :ppath nil, :r nil},
+       :r nil}, 
+      :r nil}]}}}
+```
+
+**THIS WILL EVOLVE**: David has said that the indexer is incomplete, but
+I think it is important for you to see what's in here right now so
+you can understand how the mutation story works with the UI.
+
 ### Building your UI
 
 So, you now have enough information to understand how to compose a basic
@@ -1076,7 +1120,7 @@ This case is the easiest. If we give our UI component an Ident function:
 ```
 
 then the Om Next indexer will remember everywhere that particular person is
-being rendered in the UI (it records this in React's `componentWillMount`):
+being rendered in the UI:
 
 ```
                 Root
@@ -1089,6 +1133,8 @@ being rendered in the UI (it records this in React's `componentWillMount`):
 So, if you change any of the attributes in Person via `transact!`, the
 underlying system can look up all the places that "Joe" is on the screen
 and force updates.
+
+For example:
 
 ```
 (defui Person
@@ -1105,19 +1151,55 @@ and force updates.
 
 clicking on the "Age this person" button sends off an abstract operation
 that should (you write it, remember) increment the age of the person
-with that ID. You've given `transact!` the component instance (on screen)
-which has a specific Ident (`[:people/by-id 4]` for example). Om Next
-looks in the indexer, finds all of the components that have that
-data "mounted" on the UI, and makes sure they re-render.
+with that ID in the state. You've given `transact!` the component instance (on
+screen) which has a specific Ident (`[:people/by-id 4]` for example). Om Next
+looks in the indexer, finds all of the components that have that specific 
+data "mounted" on the UI (`ref->components`), and makes sure they re-render.
 
 **NOTE TO READER: The above section is under development...it is mostly true, but
 may need an edit or two. Coming very soon.**
 
 #### Case 2. Derived Data
 
-This is probably the most interesting case, and it is quite common.
+This is probably the most interesting case, and it is quite common. At the
+moment there is no dependency analysis story (e.g. a way to say that "friend
+count" depends on an aggregate). Basically, you have to tell the system what
+needs to be re-rendered on mutation. You do this by listing all of the property
+names that are affected by the mutation in the `:value` entry of the returned 
+map in your mutation function:
 
-TODO
+```clj
+(defmethod mutate 'person/add-friend [{:keys [state] :as env} 
+                                      key 
+                                      {:keys [person-ref new-friend-ref] :as params}]
+    (let [[_ new-friend-id] new-friend-ref
+          [_ my-id] person-ref] 
+      {:action #(add-friend state my-id new-friend-id) ; make it happen in state
+       :value [person-ref new-friend-ref :friend-count :friends]}
+    ))
+```
+
+In the above example, we call some function that knows how to link someone up
+as a friend in the app-state, then we put all of the data keys (from selectors
+that might appear anywhere in queries) in :value that are affected by that change.
+
+Just to be clear, remember that refs are 2-tuple vectors, so we are putting 
+something like this in the `:value`:
+
+```clj
+[ [:people/by-id 33] [:people/by-id 99] :friend-count :friends ]
+```
+
+This return value will add the listed things into a queue of things that
+were changed. If a single transact calls multiple mutations, then the
+list will include those as well.
+
+The indexer can then be used to see which mounted components rely on those
+things, a depth-sort can be applied to this change list, and the UI can be
+updated on the next frame in an order that minimizes render work.
+
+This triggers more work than is necessary for a surgical precision UI update,
+but is a good first pass.
 
 #### Case 3. Static data
 
@@ -1134,4 +1216,38 @@ Additionally, collections can be derived (find all of the people who are female)
 and can contain derived data. An interesting observation is that any parent
 stateful nodes that have stateful children are, by definition, collections.
 
-TODO
+There will likely be some interesting developments in the area of collection
+re-rendering, but for the moment these share the same basic story as 
+the Derived Data case: you indicate when a collection has changed by
+including the attribute name under which it was queried as the `:value`
+field of the return from your mutation function.
+
+#### Some final notes on mutation
+
+At the moment your primary means of triggering UI updates after a mutation is to
+put a list of keywords into a vector. If you look at the content of the
+`ref->components` in the indexer you quickly see that it is a good idea to
+namespace your keywords and give them some semantic meaning. Naming three
+different things `:name` in your state (e.g. the name of cities, people,
+streets, TV shows, etc) will result in you accidentally asking for components to
+re-render when they don't really need to.
+
+In general, the convention established by Datomic seems like a nice start:
+Use a namespace for keywords that best describes an "entity" type. Then
+associate attributes that belong (mostly) to that type.
+
+Some examples are :user/name, :address/city, etc. Datomic allows you to 
+put any attribute on any entity (for example, :permission/read might make
+sense on many different kinds of things), and the same can easily apply
+in your application state.
+
+Providing unique keywords that have semantic meaning will make it easy
+to trigger precise updates in the UI from your mutation functions.
+
+This technique may turn out to be Good Enough. Semantic naming of 
+application data is simple, and easy to understand. 
+
+In worst-case scenarios (e.g. rendering a large table where there
+are lots of cells, and large re-renders could be very slow indeed) it should
+still be possible to give individual rows an Ident, such that mutating something
+in a cell can trigger a row update.
