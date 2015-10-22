@@ -1062,8 +1062,7 @@ Now consider the kinds of things UI's show:
 1. Data that comes directly from a uniquely identifiable (entity-like) thing.
 2. Data that is derived (aggregates, e.g. how many friends do I have right now?)
 3. Static data
-4. Data that is a collection of other data (recursive in nature, all items in
-  this list could appear in a collection).
+4. Data that is a collection of other data.
 
 #### Case 1: Data coming from uniquely identifiable things
 
@@ -1111,5 +1110,28 @@ which has a specific Ident (`[:people/by-id 4]` for example). Om Next
 looks in the indexer, finds all of the components that have that
 data "mounted" on the UI, and makes sure they re-render.
 
-NOTE TO READER: The above section is under development...it is mostly true, but
-may need an edit or two. Coming very soon.
+**NOTE TO READER: The above section is under development...it is mostly true, but
+may need an edit or two. Coming very soon.**
+
+#### Case 2. Derived Data
+
+This is probably the most interesting case, and it is quite common.
+
+TODO
+
+#### Case 3. Static data
+
+Nothing is changing. No UI updates required.
+
+#### Case 4. Collections
+
+Collections have some tricky bits. You might mutate the collection (create new
+items, delete items), sort it, filter it, and all manner of other fun things.
+Collections themselves are recursive in nature, since the data in a collection
+can be another collection.
+
+Additionally, collections can be derived (find all of the people who are female)
+and can contain derived data. An interesting observation is that any parent
+stateful nodes that have stateful children are, by definition, collections.
+
+TODO
