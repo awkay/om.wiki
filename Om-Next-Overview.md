@@ -1,4 +1,6 @@
-# **WARNING: THIS DOCUMENT HAS NOT BEEN REVIEWED/APPROVED BY DAVID. IT MAY CONTAIN INCORRECT OR MISLEADING INFORMATION. THIS DOCUMENT IS BASED ON OM-1.0-ALPHA3.**
+# **WARNING: THIS DOCUMENT HAS NOT BEEN REVIEWED/APPROVED BY DAVID. IT MAY
+CONTAIN INCORRECT OR MISLEADING INFORMATION. THIS DOCUMENT IS BASED ON
+OM-1.0-ALPHA3.**
 
 Also, refresh your browser often. I'm pushing very frequent commits to this file
 at the moment.
@@ -480,9 +482,9 @@ The final piece is hopefully pretty transparent at this point.  For
 the selector in the `:friends` rread, we can tell the difference
 since parse will add back a selector if it parses a join.
 
-**NOTE to David**: Seems like we could clean the parser up a bit. Possibly
-pass the AST node type through to the reader, or at least clear the 
-selector automatically on a plain prop.
+(**Submitted as Issue #434**: Seems like we could clean the Om parser up a bit.
+Possibly pass the AST node type (:prop vs :join) through to the reader, or at
+least clear the selector automatically on a plain prop.)
 
 So, our final bit of this parser could be:
 
@@ -1251,3 +1253,4 @@ In worst-case scenarios (e.g. rendering a large table where there
 are lots of cells, and large re-renders could be very slow indeed) it should
 still be possible to give individual rows an Ident, such that mutating something
 in a cell can trigger a row update.
+
