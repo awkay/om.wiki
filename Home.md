@@ -22,3 +22,4 @@
 ## Om BETA DOCS (NOT SANCTIONED)
 
 * [[Om Next Overview]], BASED ON ALPHA 3.
+* [[Om Next Dynamic Queries]], BASED ON ALPHA 3.
