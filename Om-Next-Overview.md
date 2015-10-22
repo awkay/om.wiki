@@ -1110,3 +1110,6 @@ with that ID. You've given `transact!` the component instance (on screen)
 which has a specific Ident (`[:people/by-id 4]` for example). Om Next
 looks in the indexer, finds all of the components that have that
 data "mounted" on the UI, and makes sure they re-render.
+
+NOTE TO READER: The above section is under development...it is mostly true, but
+may need an edit or two. Coming very soon.
