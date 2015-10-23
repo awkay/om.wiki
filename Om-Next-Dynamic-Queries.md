@@ -23,6 +23,11 @@ that as a dependency here).
 
 ### An Example
 
+This is an example where you can look up an entity in a database (which is either
+a Person or a TV Show). It detects the entity type, then chooses the correct
+renderer. People can have friends, and TV shows can have cast members (which are
+people that have real friends).
+
 More to come...the example below works (if I've copy/pasted correctly)
 
 ```clj
