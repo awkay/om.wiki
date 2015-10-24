@@ -2,31 +2,10 @@
 CONTAIN INCORRECT OR MISLEADING INFORMATION. THIS DOCUMENT IS BASED ON
 OM-1.0-ALPHA4.**
 
-Also, refresh your browser often. I'm pushing very frequent commits to this file
-at the moment.
 
 ## Introduction
 
-Dynamic queries is a feature whereby you can change the details of the UI query
-on the fly. If you've gone through the base introductory tutorials, you've
-already seen query parameters. 
-
-The basic idea with dynamic queries is to vary the actual structure or content
-of the query, instead of just passing data to your read function parameters.
-
-So, let's set up our tutorial template code, and see if we can do that.
-
-### Setting Up
-
-Please follow the basic setup (to Checkpoint) in the Datascript example (since we use
-that as a dependency here). 
-
-### An Example
-
-This is an example where you can look up an entity in a database (which is either
-a Person or a TV Show). It detects the entity type, then chooses the correct
-renderer. People can have friends, and TV shows can have cast members (which are
-people that have real friends).
+An example showing the use of query parameters that change the overall query structure and UI.
 
 More to come...the example below works (if I've copy/pasted correctly)
 
