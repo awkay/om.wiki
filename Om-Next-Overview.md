@@ -1190,13 +1190,13 @@ Of course, this works because you are explicitly passing the bits of the *parse
 result* down through the *UI tree*, and each bit of the parser result
 knows (via metadata) it's *query/result path* from the query/result root.
 
-**IMPORTANT:** If you do something that causes a loss of this metadata, then
-bad things will happen. An example would be trying to send a hand-generated
-map as the props to render in a stateful component. Using `assoc` is OK, since
-that preserves metadata.
+**IMPORTANT:** You should not, in general, muck with properties that represent a
+query result (since that result is exactly what the component explicitly asked
+for). If you need to pass "additional" data to a component, use `computed` and
+`get-computed` to add that extra data.
 
-All of this is critical when it comes to keeping your UI in sync with
-actual app state.
+All of this is critical when it comes to keeping your UI in sync with actual app
+state.
 
 ### The Indexer
 
@@ -1383,6 +1383,25 @@ re-rendering, but for the moment these share the same basic story as
 the Derived Data case: you indicate when a collection has changed by
 including the attribute name under which it was queried as add-on
 queries in your call to `transact!`
+
+### Locating calls to `transact!`
+
+Hopefully understanding the design (early sections of this documentation) along
+with the details of the APIs now makes it simpler for you to reason about
+the *where* of calls to `transact!`. 
+
+You should place them at the place in the UI that "most knows" about the overall
+data needs of the current UI related to that mutation. 
+
+If you're "deleting an item from a list", then it makes sense to locate the
+transact on the component rendering the list (not on the subcomponent that has
+the "delete" button). Using callbacks makes it trivial to connect the two. If
+your UI has some additional dependencies on that "delete", then you probably
+want to lift that transaction up to the level that knows about those other
+dependencies.
+
+In all cases, your calls to `transact!` should indicate what reads are required
+to run after a mutation.
 
 #### Some final notes on mutation
 
