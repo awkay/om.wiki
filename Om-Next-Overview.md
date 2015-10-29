@@ -176,7 +176,7 @@ that top-level component also *has* to know that both the friend count
 and friend list are involved (because it is explicitly rendering them).
 
 Om supports the "Fat Query" notation when writing mutations. Such fat 
-queries are docuemtation to the caller about what things a mutation
+queries are documentation to the caller about what things a mutation
 changes so that it is possible to correctly (and automatically) re-query all
 relevant data after a mutation to make sure all components in the UI
 are correct.
