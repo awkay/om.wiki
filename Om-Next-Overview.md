@@ -1,9 +1,6 @@
 # **WARNING: THIS DOCUMENT HAS NOT BEEN REVIEWED/APPROVED BY DAVID. IT MAY
 CONTAIN INCORRECT OR MISLEADING INFORMATION. THIS DOCUMENT IS BASED ON
-OM-1.0-ALPHA3.**
-
-Also, refresh your browser often. I'm pushing very frequent commits to this file
-at the moment.
+OM-1.0-ALPHA12.**
 
 ## Introduction
 
@@ -13,11 +10,176 @@ This overview is intended to help you understand how Om Next works,
 how you do the basic UI creation and composition, and how to
 write the various components you supply to build your application.
 
-At the moment, this document does not cover remote, but instead
-covers the basics you need for building UI based purely on local state.
-
 There will be examples that you can try, and they should work just 
 fine via the setup described in the [[Quick Start (om.next)]].
+
+## Important Concepts
+
+Om Next is very much based on the innovations of Relay and Falcor. I highly
+recommend you read at least the base Relay documentation (Thinking in Relay
+and Guides -> Mutation, in particular).
+
+As a convenience to the reader, I will summarize some of the most important bits
+here.
+
+### The Problems
+
+#### API Explosions
+
+Building some number of UIs that are intended to run on various devices
+presents some real problems. Mobile apps, for example, typically want to ask for
+smaller data sets than desktop versions. Traditional frameworks encourage
+you to use REST APIs, and the resulting hard requirements of applications
+result in all sorts of task-specific APIs.
+
+#### Local UI State vs Real (normalized) Storage
+
+UIs need to grab arbitrary data from some database. This might be queries
+against normalized data, aggregations...really anything. This leads to the API
+explosion (different UIs -> narrowed queries), but it also leads to the whole
+MVC architecture. The Model rarely matches the UI, so Controllers are written to
+interpret the queries into some localized UI tree (and interpret user
+interactions in reverse). The view ends up being an artifact with blurry lines.
+
+The basic problem can be summarized as: the UI developer is constantly wanting
+"new queries" on data that are structured in a way that matches the desired UI.
+This mismatch leads to a lot of incidental complexity and boilerplate code.
+
+#### Application Startup
+
+When composing a random smattering of UI components in traditional systems 
+there is an initial problem: How do we get the data into the UI, decide
+what to render, and render it. It is not uncommon for a webapp to
+spin off a whole slew of async data retrievals when there is any 
+attempt to compose disparate components. Making these things "work together"
+in the UI can be troublesome.
+
+#### Optimistic UI updates
+
+Being able to place something on the UI while waiting for a server response
+is a practical desire of most developers. Showing a "please wait" (or worse
+just hanging the UI) while you wait to see if something is "OK" gives
+a less-than-optimal user experience.
+
+### The Solutions
+
+#### Client-driven queries
+
+The API explosion problem is rooted around the idea that the "server team" has
+to write new APIs any time the "UI team" needs a different query. One of the big
+innovations of Relay and Falcor is the idea that a client should be able to
+build a targeted query, and the server should be responsible for adding a
+security/interpretation layer for those queries. Graph-capable databases such
+as Datomic make writing such server-side APIs much simpler, though the problem, in
+general, boils down to the well-understood theory of parsing. The necessary
+grammar for these queries (rooted in Datomic Pull syntax) is very small and
+minimizes the kinds of one-off code needed by REST.
+
+#### Composable Co-located Queries on UI Components
+
+The next innovation is to co-locate the queries with the UI component that needs
+data. The query language is recursive in nature, allowing you to structure the
+query as a graph that matches your current UI tree (which itself can
+dynamically evolve over runtime).
+
+The combination of dynamic query composition and customization means the UI
+automatically adapts the data interations to exactly what is needed and
+eliminates a lot of incidental complexity found in typical middle layers.
+
+The colocated queries come with some cost. In particular, you should recognize:
+
+- A query on a component is a composable fragment of the overall query of the application. 
+- The overall query must compose towards (one or more) root.
+- The root(s) must be unabiguous, or you have no idea what to actually read.
+
+#### Abstract Mutations (that self-document state changes)
+
+In this data-driven model, one defines mutations as named operations. An
+abstraction just like a function.  When one runs a mutation there are a lot of
+things that can happen. For example, if I add a "sale" to a database, all sorts
+of real and derived data change.
+
+- The line items on an associated invoice change
+- Reports about revenue are now different
+- The week-to-week report of profit changes
+
+etc.
+
+However, any given UI may or (more likely) may not care about all of those
+changes. But the fact remains that those bits of real and derived data have
+changed, and some part of the UI that ran the mutation **might** depend on them.
+
+So, we would like the author of the UI to be able to **indicate** which of these
+they have interest in. 
+
+Relay addresses this with the concept of the "Fat Query". Here's how it works:
+Any mutation declares a query that includes all of the different things
+that are affected by the mutation. This is **documentation** to the user
+of the mutation. The server side of the story must already support reading
+anything a UI *might* need, so it is possible to write mutations that include
+these details.
+
+When a UI writer calls such a mutation they include a sub-set of this "fat
+query" as an indication that the UI (in general) needs to be sent updates
+about those facts.
+
+This allows a UI component to do a mutation while being confident that any
+**other** component that is currently displayed in the UI will get up-to-date
+data as a side-effect of the mutation (without needing to write the code
+to explicitly update it).
+
+Note: This is a subtree concern. A UI cannot possibly indicate what things
+it depends on at some "leaf" of the UI and hope to remain composable, since that
+leaf component should care only about its local state. Thus, mutations that can
+affect many things can only be reasoned about at some node in the UI tree that
+"owns" all of the things that can be affected.
+
+An example should help.
+
+Say you have a UI that shows the current friend count in one corner, and has a
+list of "people you might know". Each person has a "Friend" button.
+
+```
+     Friend 23
+
+           +-------------------------+
+           | Joe             Friend  |
+           +-------------------------+
+           | Sally           Friend  |
+           +-------------------------+
+```
+
+The "Person" component in the table is something you want to re-use. It queries
+for the person's name, and possibly if you are currently their friend.
+
+How do we "hook up" the "Friend" Button??? If we do the mutation in the Person
+component, then we cannot possible make it a reusable component, because
+we'd need to write the mutation request in such a way as to say:
+
+"Add Sally to my friend list, then re-read Sally...oh, and I also need to
+re-read my friend count".
+
+It's that latter bit that is the problem. If I'm writing "re-read my friend
+count" in the Person renderer, then I'm breaking encapsulation.
+
+Instead, I should write a Person component that supports an "onFriend" handler,
+such that I can just call it, and expect some parent to supply the action:
+
+```clj
+     ;; PSEUDO-Sample call to render one of the people in the list...missing query data
+     (person { :onFriend (fn [] ...) })
+```
+
+Now my top-level component (the one that renders the friend count and "people
+you might know") can generate a function that can do the proper mutation, and
+that top-level component also *has* to know that both the friend count
+and friend list are involved (because it is explicitly rendering them).
+
+Om supports the "Fat Query" notation when writing mutations. Such fat 
+queries are docuemtation to the caller about what things a mutation
+changes so that it is possible to correctly (and automatically) re-query all
+relevant data after a mutation to make sure all components in the UI
+are correct.
 
 ## Application state
 
@@ -38,10 +200,13 @@ two together, that's nice too).
 You're trying to make it possible to do two things:
 
 - Write arbitrary functions that can retrieve data when given a query in the Om Query Grammar.
-- Write arbitrary functions that can update your app state **and** inform Om Next about
-  what you changed.
+- Write arbitrary functions that can update your app state given abstract mutations. These 
+  mutations include a "fat query" that indicates what related data is affected,
+such that the UI in question can decide what to re-query when making that
+change. 
 
-Let's start with the function that retrieve data, and the Grammar.
+Let's start with the function that retrieve data and the Grammar they must
+follow.
 
 ## Reads and the Query Grammar
 
@@ -55,10 +220,9 @@ The basic read functions provide a "router/parser" in concept. The
 base requirement is that they understand the Query Grammar, and
 return data in a form that matches the expected query response.
 
-All queries are vectors. If the vector contains multiple things, then you are asking 
-for multiple seperate results.
-
-OK, so what can you put in this vector?
+All queries are vectors (except for Union queries, which are maps whose values
+are vectors). If the vector contains multiple things, then you are asking for
+multiple seperate results.
 
 **NOTE:** The grammar is not yet complete, but I'll cover the bits that 
 are generally stable at the time of this writing (Oct 2015).
@@ -72,9 +236,10 @@ For reference, here are the defined grammar elements:
 [[:foo/by-id 0]]                         ;;reference
 [(fire-missiles!)]                       ;;mutation
 [(fire-missiles! {:target :foo})]        ;;mutation + params
+{ :photo [...subquery...]
+  :video [...subquery...]
+  :comment [...subquery...] }             ;;union
 ```
-
-with additional ones on the way.
 
 *RECOMMENDATAION*: Even if you do not plan to use Datomic, I highly recommend
 going through the [Datomic Pull Tutorial](http://docs.datomic.com/pull.html).
@@ -84,8 +249,8 @@ It will really help you with Om Next queries.
 
 In order to get started, we'll just consider the two most common bits of query
 notation: keywords (props) and joins.  The params are simply that: parameters
-you want to pass to the query. These can be static data, and can also be
-manipulated. But more on that later.
+you want to pass to the query. These can be static data, but can also be
+manipulated via Query Parameters (a mechanism of Om). But more on that later.
 
 ### Keyword (prop)
 
@@ -150,28 +315,34 @@ the query result should take this form:
 ```
 
 *IMPORTANT NOTE*: Om Next has no magic here. It cannot magically create this
-output result...you have to play along.  The parser, however, is written to make
+output result...you have to play along (the shape of the result must match
+the shape indicated by the query).  The parser, however, is written to make
 it pretty easy. So, let's look at how we do that.
 
 ## Implementing Read
+
+*WARNING:* The details of path optimization are in flux. I cannot guarantee
+anything below will remain static. In particular, how your read functions might
+get invoked may change in short order. At the moment, your read functions could
+be called as a result of a top-level query, or due to a change to anything that
+declares an identity (through Ident).
 
 When building your application a good deal of the initial effort will be
 in writing you read function such that it can pull data that the 
 parser needs to fill in the result.
 
 The Om Next parser understands the grammar, but you know your data.
-By default, the parse only invokes read for each top-level element
-in the query. So:
+At the start of your application the parse invokes read for each top-level
+element in the query. So:
 
 ```clj
 [:kw {:j [:v]}]
 ```
 
-would result in a call to your read function on :kw and {:j [:v]}. Two
-calls. No automatic recursion. Done. The output value of the 
-*parse* will be a map (that parse creates) which contains
-the keys (from the query, copied over by the parser) and 
-values (obtained from your read):
+would result in a call to your read function on :kw and {:j [:v]}. Two calls. No
+automatic recursion. Done. The output value of the *parse* will be a map (that
+parse creates) which contains the keys (from the query, copied over by the
+parser) and values (obtained from your read):
 
 ```clj
 { :kw value-from-read :j value-from-read }
@@ -482,10 +653,6 @@ The final piece is hopefully pretty transparent at this point.  For
 the selector in the `:friends` rread, we can tell the difference
 since parse will add back a selector if it parses a join.
 
-(**Submitted as Issue #434**: Seems like we could clean the Om parser up a bit.
-Possibly pass the AST node type (:prop vs :join) through to the reader, or at
-least clear the selector automatically on a plain prop.)
-
 So, our final bit of this parser could be:
 
 ```clj
@@ -562,7 +729,7 @@ for this parser:
 **NOTE**: Comments desired. I'm trying to make the points clear above, not write
 the most elegant possible recursive parser. If you have suggestions for
 improving the example that will make the main points more clear, please let
-me know on the Slack #om channel or via an issue/PR.
+me know on the Slack #om channel.
 
 ## Parameters
 
@@ -600,8 +767,8 @@ The query grammar includes a form for an entity reference:
 ```
 
 The *convention* is that the keyword be namespaced with the type of thing,
-and the name indicate how it is indexed. This is a convention, but since
-it is self-documenting, it is wise to follow it. 
+and the name indicates how it is indexed. This is a convention, but since
+it is self-documenting it is wise to follow it. 
 
 Also, remember the queries are enclosed in vectors, so asking for something by
 reference means you end up with a double-nested vector:
@@ -729,7 +896,7 @@ Another strategy is to use the `list` function to build the list:
 
 This is both better and worse. `p` is properly expanded, we can use plain
 quoting on the symbol `make-friend`, namespacing isn't an issue, and there
-are no squiggles...but now we have the word list in there. 
+are no squiggles...but now we have the word `list` in there. 
 
 One might suggest
 
@@ -750,7 +917,7 @@ I'm sure others will write macros. Whatever.
 So, the summary of facts we covered so far:
 
 - Mutation grammar is just data. It looks like function calls, but should be
-  passed to transact as data (for transact to parse, not the cljs compiler)
+  passed to transact as data (for transact to run the `parser` on, not the cljs compiler)
 - The grammar uses lists, which the compiler will be sorely tempted to interpret
   into function calls.
 - Use quoting (or whatever mechanism you want) to make sure `transact!` receives
@@ -771,7 +938,7 @@ The pieces are:
   of calling read. The reconciler uses the parser to understand the grammar
   of the `transact!` statements.
 - Mutation functions: Code you write that understands how to actually change
-  the underlying application state. The parser ends up invoking these when
+  the underlying application (and/or server) state. The parser ends up invoking these when
   it sees a mutation grammar form.
 - Indexer : This one keeps track of things. It knows which components on the
   screen share the same Ident (and therefore should update when that underlying
@@ -877,16 +1044,16 @@ The indexer tracks all of the UI classes and component instances by various
 keys (including many of the above), so this plethora of information can be used
 to quickly locate UI components that are affected by mutations.
 
-Even then, it is possible (even likely) that the component on which you
-want to trigger a change (e.g. some button-like thing) may not
-actually *be* at a location in the UI tree that has much to do
-with the state being changed. If you run `transact!` there, you lose
-all of the context that might be used for Om Next to decide
-what to re-render. If that component has no query (stateless) then it is
-*forbidden* to run `transact!` from that context. (you will get an error).
+Even then, it is possible (even likely) that the component on which you want to
+trigger a change (e.g. some button-like thing) may not actually *be* at a
+location in the UI tree that has much to do with the state being changed. If you
+run `transact!` there, you lose all of the context that might be used for Om
+Next to decide what to re-render. If that component has no query (stateless)
+then it is *forbidden* to run `transact!` from that context. (you will get an
+error).
 
-So, at the time of this writing there are some general rules 
-(that are **changing and evolving**). Currently, the rules are:
+So, at the time of this writing there are some general rules (that are
+**changing and evolving**). Currently, the rules are:
 
 - Run `transact!` from the body of a *stateful* component (one with
 a query) that is at the root of any UI elements the mutation might affect. This
@@ -906,7 +1073,7 @@ The signature is simple enough:
 (om/transact! component-instance-or-reconciler tx)
 ```
 
-where tx is a vector containing mutations. For example,
+where tx is a vector containing mutations and queries. For example,
 
 ```clj
 (om/transact! this `[(friends/unfriend! {:who 42})])
@@ -1103,12 +1270,19 @@ lasers. The general positive assertion about what we want to do is:
 
 **We want our UI to do the minimum number of updates that a state change requires.**
 
-Now consider the kinds of things UI's show:
+If you re-read the early sections of this document on mutation, the general
+solution to this problem is to include queries with any **call** to a mutation.
+
+Mutations themselves should include a "Fat Query" as their `:value` which 
+indicates any of the things you might **want** to request after a mutation.
+
+If you consider the kinds of things UI's show:
 
 1. Data that comes directly from a uniquely identifiable (entity-like) thing.
 2. Data that is derived (aggregates, e.g. how many friends do I have right now?)
-3. Static data
-4. Data that is a collection of other data.
+3. Data that is a collection of other data.
+
+You'll also see that Om will do some automatic things for you.
 
 #### Case 1: Data coming from uniquely identifiable things
 
@@ -1161,14 +1335,15 @@ data "mounted" on the UI (`ref->components`), and makes sure they re-render.
 **NOTE TO READER: The above section is under development...it is mostly true, but
 may need an edit or two. Coming very soon.**
 
-#### Case 2. Derived Data
+#### Case 2. Derived/Related Data
 
-This is probably the most interesting case, and it is quite common. At the
-moment there is no dependency analysis story (e.g. a way to say that "friend
-count" depends on an aggregate). Basically, you have to tell the system what
-needs to be re-rendered on mutation. You do this by listing all of the property
-names that are affected by the mutation in the `:value` entry of the returned 
-map in your mutation function:
+This is probably the most interesting case, and it is quite common. The only
+general and reliable way to solve this case is to do the following:
+
+- Declare (in your "fat query" of the mutation) what things can change due to
+  the mutation
+- Declare (during your UI call to the mutation) the things your UI needs to 
+re-read as a result of the mutation.
 
 ```clj
 (defmethod mutate 'person/add-friend [{:keys [state] :as env} 
@@ -1177,37 +1352,22 @@ map in your mutation function:
     (let [[_ new-friend-id] new-friend-ref
           [_ my-id] person-ref] 
       {:action #(add-friend state my-id new-friend-id) ; make it happen in state
-       :value [person-ref new-friend-ref :friend-count :friends]}
+       ; value is like Relay's FAT QUERY. (DOCUMENTATION TO UI WRITER)
+       :value [person-ref new-friend-ref :friend-count :friends]} 
     ))
 ```
 
-In the above example, we call some function that knows how to link someone up
-as a friend in the app-state, then we put all of the data keys (from selectors
-that might appear anywhere in queries) in :value that are affected by that change.
-
-Just to be clear, remember that refs are 2-tuple vectors, so we are putting 
-something like this in the `:value`:
+Now the caller of mutate (via transact) can include the items that need
+to be re-read by the invoking UI:
 
 ```clj
-[ [:people/by-id 33] [:people/by-id 99] :friend-count :friends ]
+(transact! this '[(add-friend ...) [:people/by-id 33] [:people/by-id 99] :friend-count ])
 ```
 
-This return value will add the listed things into a queue of things that
-were changed. If a single transact calls multiple mutations, then the
-list will include those as well.
+Thus the UI author can trigger exactly the updates to state and UI
+that are needed.
 
-The indexer can then be used to see which mounted components rely on those
-things, a depth-sort can be applied to this change list, and the UI can be
-updated on the next frame in an order that minimizes render work.
-
-This triggers more work than is necessary for a surgical precision UI update,
-but is a good first pass.
-
-#### Case 3. Static data
-
-Nothing is changing. No UI updates required.
-
-#### Case 4. Collections
+#### Case 3. Collections
 
 Collections have some tricky bits. You might mutate the collection (create new
 items, delete items), sort it, filter it, and all manner of other fun things.
@@ -1221,18 +1381,14 @@ stateful nodes that have stateful children are, by definition, collections.
 There will likely be some interesting developments in the area of collection
 re-rendering, but for the moment these share the same basic story as 
 the Derived Data case: you indicate when a collection has changed by
-including the attribute name under which it was queried as the `:value`
-field of the return from your mutation function.
+including the attribute name under which it was queried as add-on
+queries in your call to `transact!`
 
 #### Some final notes on mutation
 
-At the moment your primary means of triggering UI updates after a mutation is to
-put a list of keywords into a vector. If you look at the content of the
-`ref->components` in the indexer you quickly see that it is a good idea to
-namespace your keywords and give them some semantic meaning. Naming three
-different things `:name` in your state (e.g. the name of cities, people,
-streets, TV shows, etc) will result in you accidentally asking for components to
-re-render when they don't really need to.
+You'll note that since your re-reads and re-renders are triggered 
+based on the names of attributes (or via refs) it is important to
+make sure your keywords are specific.
 
 In general, the convention established by Datomic seems like a nice start:
 Use a namespace for keywords that best describes an "entity" type. Then
@@ -1243,14 +1399,7 @@ put any attribute on any entity (for example, :permission/read might make
 sense on many different kinds of things), and the same can easily apply
 in your application state.
 
-Providing unique keywords that have semantic meaning will make it easy
-to trigger precise updates in the UI from your mutation functions.
+Providing unique keywords that have semantic meaning will make it easy to
+trigger precise updates in the app-state and UI from your UI transactions.
 
-This technique may turn out to be Good Enough. Semantic naming of 
-application data is simple, and easy to understand. 
-
-In worst-case scenarios (e.g. rendering a large table where there
-are lots of cells, and large re-renders could be very slow indeed) it should
-still be possible to give individual rows an Ident, such that mutating something
-in a cell can trigger a row update.
 
