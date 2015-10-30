@@ -92,6 +92,13 @@ The colocated queries come with some cost. In particular, you should recognize:
 - The overall query must compose towards (one or more) root.
 - The root(s) must be unabiguous, or you have no idea what to actually read.
 
+However, the final benefits include:
+
+- Components that compose in terms of UI and state.
+- Local reasoning (critical for reusable components)
+- Global composition of the initial application query (the initial
+query composes into a single conceptual startup query to run against the server)
+
 #### Abstract Mutations (that self-document state changes)
 
 In this data-driven model, one defines mutations as named operations. An
@@ -153,7 +160,7 @@ The "Person" component in the table is something you want to re-use. It queries
 for the person's name, and possibly if you are currently their friend.
 
 How do we "hook up" the "Friend" Button??? If we do the mutation in the Person
-component, then we cannot possible make it a reusable component, because
+component, then we cannot possibly make it a reusable component, because
 we'd need to write the mutation request in such a way as to say:
 
 "Add Sally to my friend list, then re-read Sally...oh, and I also need to
@@ -177,9 +184,9 @@ and friend list are involved (because it is explicitly rendering them).
 
 Om supports the "Fat Query" notation when writing mutations. Such fat 
 queries are documentation to the caller about what things a mutation
-changes so that it is possible to correctly (and automatically) re-query all
-relevant data after a mutation to make sure all components in the UI
-are correct.
+changes so that it is possible to correctly (and simultaneously) re-query all
+relevant data after a mutation to make sure all components in the UI are
+correct.
 
 ## Application state
 
@@ -1420,5 +1427,4 @@ in your application state.
 
 Providing unique keywords that have semantic meaning will make it easy to
 trigger precise updates in the app-state and UI from your UI transactions.
-
 
