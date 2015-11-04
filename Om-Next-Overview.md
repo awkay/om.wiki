@@ -89,7 +89,7 @@ eliminates a lot of incidental complexity found in typical middle layers.
 The colocated queries come with some cost. In particular, you should recognize:
 
 - A query on a component is a composable fragment of the overall query of the application. 
-- The overall query must compose towards (one or more) root.
+- The overall query must compose to root.
 - The root(s) must be unabiguous, or you have no idea what to actually read.
 
 However, the final benefits include:
