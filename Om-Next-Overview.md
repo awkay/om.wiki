@@ -497,8 +497,7 @@ The return value now has the correct structure of the desired response:
 {:a 1, :user [{:user/name "Sam"}], :c 99}
 ```
 
-*IMPORTANT NOTE*: A join implies a there could be many results. That is the
-reason we've wrapped the parser result into a vector.
+*IMPORTANT NOTE*: A join implies a there could be one OR many results. The singleton case is fine (e.g. putting a single map there). If there are multiple results it should be a vector. The above example needs correction, it can be just a map.
 
 In this case, we're just showing that you can use the parser to parse something
 you already know how to parse, and that in turn will call your read function.
