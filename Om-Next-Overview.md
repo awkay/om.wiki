@@ -1,17 +1,15 @@
-# **WARNING: THIS DOCUMENT HAS NOT BEEN REVIEWED/APPROVED BY DAVID. IT MAY
-CONTAIN INCORRECT OR MISLEADING INFORMATION. THIS DOCUMENT IS BASED ON
-OM-1.0-ALPHA12.**
+# **WARNING: THIS DOCUMENT HAS NOT BEEN REVIEWED/APPROVED BY DAVID. IT MAY CONTAIN INCORRECT OR MISLEADING INFORMATION. THIS DOCUMENT IS BASED ON OM-1.0-ALPHA22.**
 
 ## Introduction
 
-It is a good idea to start with [[Quick Start (om.next)]].
+It is a good idea to start with Quick Start on the main Om Wiki.
 
 This overview is intended to help you understand how Om Next works, 
 how you do the basic UI creation and composition, and how to
 write the various components you supply to build your application.
 
 There will be examples that you can try, and they should work just 
-fine via the setup described in the [[Quick Start (om.next)]].
+fine via the setup described in the Quick Start.
 
 ## Important Concepts
 
@@ -26,11 +24,11 @@ here.
 
 #### API Explosions
 
-Building some number of UIs that are intended to run on various devices
-presents some real problems. Mobile apps, for example, typically want to ask for
-smaller data sets than desktop versions. Traditional frameworks encourage
-you to use REST APIs, and the resulting hard requirements of applications
-result in all sorts of task-specific APIs.
+Building some number of UIs that are intended to run on various devices presents
+some real problems. Mobile apps, for example, typically want to ask for smaller
+data sets than desktop versions. Traditional frameworks encourage you to use
+REST APIs, and the resulting hard requirements of applications result in all
+sorts of task-specific API endpoints.
 
 #### Local UI State vs Real (normalized) Storage
 
@@ -41,9 +39,20 @@ MVC architecture. The Model rarely matches the UI, so Controllers are written to
 interpret the queries into some localized UI tree (and interpret user
 interactions in reverse). The view ends up being an artifact with blurry lines.
 
-The basic problem can be summarized as: the UI developer is constantly wanting
-"new queries" on data that are structured in a way that matches the desired UI.
-This mismatch leads to a lot of incidental complexity and boilerplate code.
+One of the problems happens when more than one UI component relies on
+the same underlying data (e.g. a table and a graph). Updating the data should
+update both UI representations. This problem is exacerbated when you represent
+application UI state as a tree, since such a representation is really a graph
+(two siblings want to refer to the same data).
+
+Another problem happens as soon as you have two kinds of client UIs: mobile vs
+desktop. Now you have components that want less detail for a smaller screen,
+and you end up generating alternate code paths to handle that difference.
+
+The basic overall problem can be summarized as: the UI developer is constantly
+wanting "new queries" on centralized data that result in a structure and content
+that matches the desired UI.  This mismatch leads to a lot of incidental
+complexity and boilerplate code.
 
 #### Application Startup
 
@@ -59,28 +68,34 @@ in the UI can be troublesome.
 Being able to place something on the UI while waiting for a server response
 is a practical desire of most developers. Showing a "please wait" (or worse
 just hanging the UI) while you wait to see if something is "OK" gives
-a less-than-optimal user experience.
+a less-than-optimal user experience when the network is slow, or you wish
+those network interactions to be frequent.
 
 ### The Solutions
 
-#### Client-driven queries
+#### Client-driven graph traversal queries
 
-The API explosion problem is rooted around the idea that the "server team" has
-to write new APIs any time the "UI team" needs a different query. One of the big
-innovations of Relay and Falcor is the idea that a client should be able to
+The REST API explosion problem is rooted around the idea that the "server team"
+has to write new APIs any time the "UI team" needs a different query. One of the
+big innovations of Relay and Falcor is the idea that a client should be able to
 build a targeted query, and the server should be responsible for adding a
-security/interpretation layer for those queries. Graph-capable databases such
-as Datomic make writing such server-side APIs much simpler, though the problem, in
-general, boils down to the well-understood theory of parsing. The necessary
-grammar for these queries (rooted in Datomic Pull syntax) is very small and
-minimizes the kinds of one-off code needed by REST.
+security/interpretation layer for those queries. This goes beyond systems like
+OData (where you can select fields and such) because the query itself is a
+graph-compatible thing.
+
+By using a graph query language instead of REST the server-side problem is just
+one of parsing a graph query and validating security.  Graph-capable databases
+(especially Datomic) make writing such server-side APIs much simpler, though the
+problem general boils down to the well-understood theory of parsing. The
+necessary grammar for these queries (rooted in Datomic Pull syntax) is very
+small and minimizes the kinds of one-off code needed by REST.
 
 #### Composable Co-located Queries on UI Components
 
 The next innovation is to co-locate the queries with the UI component that needs
 data. The query language is recursive in nature, allowing you to structure the
-query as a graph that matches your current UI tree (which itself can
-dynamically evolve over runtime).
+query as a graph that matches your current UI tree (which itself can dynamically
+evolve over runtime).
 
 The combination of dynamic query composition and customization means the UI
 automatically adapts the data interations to exactly what is needed and
@@ -90,14 +105,14 @@ The colocated queries come with some cost. In particular, you should recognize:
 
 - A query on a component is a composable fragment of the overall query of the application. 
 - The overall query must compose to root.
-- The root(s) must be unabiguous, or you have no idea what to actually read.
+- The root must be unabiguous or you have no idea what to actually read.
 
 However, the final benefits include:
 
 - Components that compose in terms of UI and state.
 - Local reasoning (critical for reusable components)
-- Global composition of the initial application query (the initial
-query composes into a single conceptual startup query to run against the server)
+- Global composition of the initial application query (the initial query
+  composes into a single conceptual startup query to run against the server)
 
 #### Abstract Mutations (that self-document state changes)
 
@@ -238,7 +253,7 @@ For reference, here are the defined grammar elements:
 ```clj
 [:some/key]                              ;;prop
 [(:some/key {:arg :foo})]                ;;prop + params
-[{:some/key [:sub/key]}]                 ;;join + selector
+[{:some/key [:sub/key]}]                 ;;join + sub-select
 [({:some/key [:sub/key]} {:arg :foo})]   ;;join + params
 [[:foo/by-id 0]]                         ;;reference
 [(fire-missiles!)]                       ;;mutation
@@ -277,7 +292,7 @@ requested properties:
 { :user/name "Joe" :user/address "111 Nowhere St." }
 ```
 
-### Join with selector
+### Join with sub-selector
 
 Basic form:
 
@@ -293,12 +308,11 @@ So a join *entry* for your query is written as a (possibly recursive) map:
 { :property/name [:key1 :key2] }
 ```
 
-The intended interpretation is that of a graph walk. 
-In other words, "this thing I'm querying will have something it calls
-:property/name, which will reference one or more things. I'd like
-to get :key1 and :key2 on each of them".
+The intended interpretation is that of a graph walk. In other words, "this
+thing I'm querying will have something it calls :property/name, which will
+reference one or more things. I'd like to get `:key1` and `:key2` on each of them".
 
-So, a *query* might look like this:
+So, a full *query* might look like this:
 
 ```clj
 [
@@ -328,15 +342,8 @@ it pretty easy. So, let's look at how we do that.
 
 ## Implementing Read
 
-*WARNING:* The details of path optimization are in flux. I cannot guarantee
-anything below will remain static. In particular, how your read functions might
-get invoked may change in short order. At the moment, your read functions could
-be called as a result of a top-level query, or due to a change to anything that
-declares an identity (through Ident).
-
-When building your application a good deal of the initial effort will be
-in writing you read function such that it can pull data that the 
-parser needs to fill in the result.
+When building your application you must build a read function such that it can
+pull data that the parser needs to fill in the result of a query parse.
 
 The Om Next parser understands the grammar, but you know your data.
 At the start of your application the parse invokes read for each top-level
@@ -347,30 +354,36 @@ element in the query. So:
 ```
 
 would result in a call to your read function on :kw and {:j [:v]}. Two calls. No
-automatic recursion. Done. The output value of the *parse* will be a map (that
+automatic recursion. Done. The output value of the *parser* will be a map (that
 parse creates) which contains the keys (from the query, copied over by the
 parser) and values (obtained from your read):
 
 ```clj
-{ :kw value-from-read :j value-from-read }
+{ :kw value-from-read-for-kw :j value-from-read-for-j }
 ```
 
 Note that if your read accidentally returns a scalar for `:j` then you've not
 done the right thing...a join like `{ :j [:k] }` expects a result that is a
-vector of (zero or more) things.
+vector of (zero or more) things *or* a singleton *object* that contains key
+`:k`.
+
+```clj
+{ :kw 21 :j { :k 42 } } ; OR
+{ :kw 21 :j [{ :k 42 } {:k 43}] } 
+```
 
 Dealing with recursive queries is a natural fit for a recusive algorithm, and it
-is perfectly fine to invoke the om/parse function to descend the query. In fact,
-the parse function is passed as part of your environment.
+is perfectly fine to invoke the `parser` function to descend the query. In fact,
+the `parser` is passed as part of your environment.
 
 So, the read function you write:
 
 - Will receive three arguments:
     - An environment containing:
-        - `:parse`: The query parser
-        - `:state`: The application state
-        - `:selector`: **if** the query had one E.g. {:people [:user/name]} has selector [:user/name]
-    - A key whose form may vary based on the grammar form used (e.g. :user/name).
+        - `:parser`: The query parser
+        - `:state`: The application state (atom)
+        - `:query`: **if** the query had one E.g. `{:people [:user/name]}` has `:query` `[:user/name]`
+    - A key whose form may vary based on the grammar form used (e.g. `:user/name`).
     - Parameters (which are nil if not supplied in the query)
 - Must return a value that has the shape implied the grammar element being read.
 
@@ -381,18 +394,19 @@ The parse will create the output map.
 If the parser encounters a keyword `:kw`, your function will be called with:
 
 ```clj
-(your-read { :state app-state :parse (fn ...) } ;; the environment. App state and the parse function
-           :kw                                  ;; the keyword
-           nil) ;; no parameters
+(your-read 
+  { :state app-state :parser (fn ...) } ;; the environment. App state, parser, etc.
+  :kw                                   ;; the keyword
+  nil) ;; no parameters
 ```
 
 in this case, your read function should return some value that makes sense for
-that spot in the grammar.  There are no real restrictions on what that data
+that spot in the grammar. There are no real restrictions on what that data
 value has to be in this case. There is no further shape implied by the grammar.
 It could be a string, number, Entity Object, JS Date, nil, etc.
 
-Due to additional features of the parser, your return value must be wrapped in a
-map with the key `:value`. Thus, a very simple read for keywords could be:
+Due to additional features of the parser, *your return value must be wrapped in a
+map with the key `:value`*. Thus, a very simple read for props (keywords) could be:
 
 ```clj
 (defn read [env key params] { :value 42 }) 
@@ -418,7 +432,7 @@ and you should see the following output:
 
 As advertised! Every property in your system now has the value 42. 
 
-If your app state is just a flat set of values with unique keyword
+If your app state is just a flat set of scalar values with unique keyword
 identities, then a real read is similarly trivial:
 
 ```clj
@@ -453,10 +467,10 @@ then the read of the join is:
 {:a 42, :user 42, :c 42}
 ```
 
-No recursion happened! If you put a println in the read, you'll see it is only
+No recursion happened! If you put a `println` in the read, you'll see it is only
 called three times.
 
-Those that are used to writing parsers probably already see the solution.
+Those that are accustomed to writing parsers probably already see the solution.
 
 Let's clarify what the read function will receive in this case. When
 parsing:
@@ -468,8 +482,8 @@ parsing:
 your read function will be called with:
 
 ```clj
-(your-read { :state state :parse (fn ...) :selector [:a :b :c] } ; NOTE: selector is set
-           :j                                                    ; keyword as expected
+(your-read { :state state :parser (fn ...) :query [:a :b :c] } ; NOTE: query is set
+           :j                                                 ; keyword as expected
            nil)
 ```
 
@@ -478,30 +492,36 @@ So, we can get a basic recursive parse using just a bit more flat data:
 ```clj
 (def app-state (atom {:a 1 :user/name "Sam" :c 99}))
 
-(defn read [{:keys [state parse selector] :as env} key params]
+(defn read [{:keys [state parser query] :as env} key params]
   (if (= :user key)
-    {:value [(parse env selector)]}
-    {:value (get @state key)}))
+    {:value (parser env query)} ; query is now [:user/name]
+    {:value (get @state key)})) ; gets called for :user/name :a and :c
 
 (def my-parser (om/parser {:read read}))
 (my-parser {:state app-state} '[:a {:user [:user/name]} :c])
 ```
 
 The important bit is the `then` part of the `if`. Return a value that is 
-the recursive parse of the selector. Otherwise, we just look up the keyword
+the recursive parse of the query. Otherwise, we just look up the keyword
 in the state (which is a very flat map).
 
 The return value now has the correct structure of the desired response:
 
 ```clj
-{:a 1, :user [{:user/name "Sam"}], :c 99}
+{:a 1, :user {:user/name "Sam"}, :c 99}
 ```
 
-*IMPORTANT NOTE*: A join implies a there could be one OR many results. The singleton case is fine (e.g. putting a single map there). If there are multiple results it should be a vector. The above example needs correction, it can be just a map.
+The first (possibly surprising thing) is that your result includes a nested
+object, and you didn't even need to create it (the internals of the parser
+did that).
+
+Next you should remember that join implies a there could be one OR many results.
+The singleton case is fine (e.g. putting a single map there). If there are
+multiple results it should be a vector. 
 
 In this case, we're just showing that you can use the parser to parse something
 you already know how to parse, and that in turn will call your read function.
-In a real application, you will almost certainly not call `parse` in quite this 
+In a real application, you will almost certainly not call `parser` in quite this 
 way (since you need to actually do something to *run* your join!).
 
 So, let's put a little better state in our application, and write a 
@@ -512,8 +532,7 @@ more realistic parser.
 Let's start with the following hand-normalized application state. Note that 
 I'm not using the query grammar for object references (which take the 
 form [:kw id]). Writing a more complex parser will benefit from doing
-so, but it's our data, and we can do what we want to! (actually, there
-do seem to be some limits, but I'm still gaining clarity on that).
+so, but it's our data and we can do what we want to! 
 
 ```clj
 (def app-state (atom {
@@ -546,8 +565,7 @@ We also define a default method, so that if we fail we'll get
 an error message in our console, but the parse will continue
 (returning nil from a read elides that key in the result).
 
-Now we can do the easy case: If we see something ask for 
-window size:
+Now we can do the easy case: If we see something ask for window size:
 
 ```clj
 (defmethod rread :window/size [{:keys [state]} key params] {:value (get @state :window/size)})
@@ -566,11 +584,11 @@ and you should see:
 {:window/size [1920 1200]}
 ```
 
-The join result (`friends`) is elided because our default rread got
-called and returned `nil` (no results). OK, let's fix that:
+The join result (`friends`) is elided because our default `rread` got called and
+returned `nil` (no results). OK, let's fix that:
 
 ```clj
-(defmethod rread :friends [{:keys [state selector parse path]} key params]
+(defmethod rread :friends [{:keys [state query parser path]} key params]
       (let [friend-ids (get @state :friends)
             get-friend (fn [id] (get-in @state [:people/by-id id]))
             friends (mapv get-friend friend-ids)]
@@ -588,13 +606,13 @@ when you run the query now, you should see:
 ```
 
 Looks *mostly* right...but we only asked for `:name` and `:married`. Your 
-read function is responsible for the value, and we ignored the selector!
+read function is responsible for the value, and we ignored the query!
 
 This is pretty easy to remedy with the standard `select-keys` function. Change
 the get-friend embedded function to:
 
 ```clj
-            get-friend (fn [id] (select-keys (get-in @state [:people/by-id id]) selector))
+get-friend (fn [id] (select-keys (get-in @state [:people/by-id id]) query))
 ```
 
 and now you've satisfied the query:
@@ -607,36 +625,35 @@ and now you've satisfied the query:
 
 Those of you paying close attention will notice that we have yet to need
 recursion. We've also done something a bit naive: select-keys assumes
-that selector contains only keys! What if our query were instead:
+that query contains only keys! What if our query were instead:
 
 ```clj
 (def query [:window/size 
             {:friends [:name :married {:married-to [:name]} ]}])
 ```
 
-Now things get interesting, and I'm sure more than one reader will have
-an opinion on how to proceed. My aim is to show that the parser
-can be called recursively to handle these things, not to find
-the perfect structure for the parser in general, so I'm going 
-to do something simple.
+Now things get interesting, and I'm sure more than one reader will have an
+opinion on how to proceed. My aim is to show that the parser can be called
+recursively to handle these things, not to find the perfect structure for the
+parser in general, so I'm going to do something simple.
 
 The primary trick I'm going to exploit is the fact that `env` is just a map, and
 that we can add stuff to it. When we are in the context of a person, we'll add
-`:person` to the environment, and pass that to parse. This makes parsing a
-selector like `[:name :age]` as trivial as:
+`:person` to the environment, and pass that to `parser`. This makes parsing a query
+like `[:name :age]` as trivial as:
 
 ```clj
 (defmethod rread :name [{:keys [person]} key _] {:value (get person key)})
 (defmethod rread :age [{:keys [person]} key _] {:value (get person key)})
 (defmethod rread :married [{:keys [person]} key _] {:value (get person key)})
 
-(defmethod rread :friends [{:keys [state selector parse path] :as env} key params]
+(defmethod rread :friends [{:keys [state query parser path] :as env} key params]
   (let [friend-ids (get @state :friends)
         get-person (fn [id]
                      (let [raw-person (get-in @state [:people/by-id id])
-                           env' (dissoc env :selector) ; clear the parent selector
+                           env' (dissoc env :query) ; clear the parent query
                            env-with-person (assoc env' :person raw-person)]
-                       (parse env-with-person selector)
+                       (parser env-with-person query)
                        ))
         friends (mapv get-person friend-ids)]
     {:value friends}
@@ -646,32 +663,32 @@ selector like `[:name :age]` as trivial as:
 
 The three important bits:
 
-- We need to remove the :selector from the environment, otherwise our nested
-  read function will get the old selector on plain keywords, making it 
-  impossible to tell if the parser saw [:married-to] vs. { :married-to [...] }.
+- We need to remove the :query from the environment, otherwise our nested
+  read function will get the old query on plain keywords, making it 
+  impossible to tell if the parser saw `[:married-to]` vs. `{ :married-to [...] }`.
 - For convenience, we add `:person` to the environment.
 - The `rread` for plain scalars (like `:name`) are now trivial...just look on the
   person in the environment!
 
 The final piece is hopefully pretty transparent at this point.  For
 `:married-to`, we have two possibilities: it is queried as a raw value
-`[:married-to]` or it is joined `{ :married-to [:attrs] }`. By clearing
-the selector in the `:friends` rread, we can tell the difference
-since parse will add back a selector if it parses a join.
+`[:married-to]` or it is joined `{ :married-to [:attrs] }`. By clearing the
+`query` in the `:friends` `rread`, we can tell the difference (since `parser`
+will add back a query if it parses a join).
 
 So, our final bit of this parser could be:
 
 ```clj
 (defmethod rread :married-to
-  [{:keys [state person parse selector] :as env} key params]
+  [{:keys [state person parser query] :as env} key params]
   (let [partner-id (:married-to person)]
     (cond
-      (and selector partner-id) { :value [(select-keys (get-in @state [:people/by-id partner-id]) selector)]}
+      (and query partner-id) { :value [(select-keys (get-in @state [:people/by-id partner-id]) query)]}
       :else {:value partner-id}
       )))
 ```
 
-If further recursion is to be supported on this selector, then rinse and repeat.
+If further recursion is to be supported on this query, then rinse and repeat.
 
 For those who read to the end first, here is an overall runnable segment of code
 for this parser:
@@ -696,29 +713,29 @@ for this parser:
 
 (defmethod rread :window/size [{:keys [state]} key params] {:value (get @state :window/size)})
 
-(defmethod rread :name [{:keys [person selector]} key params] {:value (get person key)})
-(defmethod rread :age [{:keys [person selector]} key params] {:value (get person key)})
-(defmethod rread :married [{:keys [person selector]} key params] {:value (get person key)})
+(defmethod rread :name [{:keys [person query]} key params] {:value (get person key)})
+(defmethod rread :age [{:keys [person query]} key params] {:value (get person key)})
+(defmethod rread :married [{:keys [person query]} key params] {:value (get person key)})
 
 (defmethod rread :married-to
   ;; person is placed in env by rread :friends
-  [{:keys [state person parse selector] :as env} key params]
+  [{:keys [state person parser query] :as env} key params]
   (let [partner-id (:married-to person)]
     (cond
-      (and selector partner-id) {:value [(select-keys (get-in @state [:people/by-id partner-id]) selector)]}
+      (and query partner-id) {:value [(select-keys (get-in @state [:people/by-id partner-id]) query)]}
       :else {:value partner-id}
       )))
 
-(defmethod rread :friends [{:keys [state selector parse path] :as env} key params]
+(defmethod rread :friends [{:keys [state query parser path] :as env} key params]
   (let [friend-ids (get @state :friends)
-        keywords (filter keyword? selector)
-        joins (filter map? selector)
+        keywords (filter keyword? query)
+        joins (filter map? query)
         get-person (fn [id]
                      (let [raw-person (get-in @state [:people/by-id id])
-                           env' (dissoc env :selector)
+                           env' (dissoc env :query)
                            env-with-person (assoc env' :person raw-person)]
-                       ;; recursively call parse w/modified env
-                       (parse env-with-person selector)
+                       ;; recursively call parser w/modified env
+                       (parser env-with-person query)
                        ))
         friends (mapv get-person friend-ids)]
     {:value friends}
@@ -732,21 +749,17 @@ for this parser:
 (cljs.pprint/pprint (my-parser {:state app-state} query-joined))
 ```
 
-**NOTE**: Comments desired. I'm trying to make the points clear above, not write
-the most elegant possible recursive parser. If you have suggestions for
-improving the example that will make the main points more clear, please let
-me know on the Slack #om channel.
-
 ## Parameters
 
 In the query grammar most kinds of rules accept parameters. These are intended
 to be combined with dynamic queries that will allow your UI to have some control
-over what you want to read from the application state (think filtering and such).
+over what you want to read from the application state (think filtering, pagination,
+ and such).
 
 Remember that Om Next has a story for integrating with server communications,
-and these queries are meant to be transparent (from the UI perspective). If
-the UI needs less data, parameters and propery selectors can fine-tune what
-gets transferred over the wire.
+and these remote queries are meant to be transparent (from the UI perspective).
+If the UI needs less data parameters and query details can fine-tune what gets
+transferred over the wire.
 
 As you might expect, the parameters are just passed into your read function as
 the third argument. You are responsible for both defining and interpreting them.
