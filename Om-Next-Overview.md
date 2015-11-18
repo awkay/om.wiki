@@ -829,7 +829,7 @@ our previous app state refactored to use reference notation:
 
 If you now go back and work through the parser code, you'll see that a lot
 of it gets a bit shorter. Not a bad exercise for the reader. Those who
-have read [[Components, Identity & Normalization]] will recognize that
+have read [Components, Identity & Normalization](https://www.github.com/omcljs/om/wiki) will recognize that
 the built-in normalization support can use your UI code to build
 normalized tables that look a lot like what you see above. 
 
@@ -995,7 +995,7 @@ inclusion of a query in the return value.
 
 ### Mutation Example (sans UI)
 
-The [[Quick Start (om.next)]] has already covered a mutation example, but
+The [Quick Start (om.next)](https://www.github.com/omcljs/om/wiki) has already covered a mutation example, but
 for completeness, we'll include another sample here to build it up from
 pieces:
 
@@ -1130,7 +1130,7 @@ to the application state.
 
 Once you've understood the read function, parser, and query grammar then you
 should be capable of writing a UI component that gets something on the
-screen. Hopefully you've already done that in the [[Quick Start (om.next)]].
+screen. Hopefully you've already done that in the [Quick Start (om.next)](https://www.github.com/omcljs/om/wiki).
 
 In this section I want to make sure you understand:
 

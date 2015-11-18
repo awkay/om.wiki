@@ -4,7 +4,7 @@ OM-1.0-ALPHA.**
 
 ## Introduction
 
-This is a continuation of the [[Om Next Overview]], concentrating on how
+This is a continuation of the [Om Next Overview](https://www.github.com/omcljs/om/wiki), concentrating on how
 remote interactions work. 
 
 ## Important Concepts
