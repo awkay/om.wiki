@@ -46,7 +46,7 @@ similar (WARNING API CHANGING):
 ```clj
 (defmethod mutate 'change-something
   [{:keys [state ref]} _ new-props]
-  {:remote :serverA
+  {:serverA true
    :action ;; OPTIMISTIC UPDATE
    (fn []
      ...immediate local app-state changed...
@@ -76,13 +76,15 @@ read:
      ... })
 ```
 
-when the parser see this, it will return (in this line of evaluation) any
-`:value` that you've returned, and also forward the specified query fragments to
+The parser is actually run once for local rendering, and then once for each remote. The 
+code above returns the same value for all calls (local parse ignores remote keywords, and
+remote parse ignores values). Once the sends have been gathered from these parser runs
+Om will forward the specified query fragments to
 your communication code.
 
 ### Communication code
 
-Communication is up to you. The hook up (seems to be in flux): give a map to the
+Communication is up to you. The hook upgive a map to the
 reconciler when you create it that names the various remotes as keys, and
 provides a function to be called to handle the communication.
 
@@ -91,17 +93,14 @@ provides a function to be called to handle the communication.
   (om/reconciler
     {:state     app-state
      :parser    my-parser
-     :send      { 
-                 :serverA (fn [args] ...)
-                 :serverB (fn [args] ...)
-                }
+     :send      (fn [remote-query-map merge-callback] ...)
+     :remotes   [:serverA :serverB]
     }))
 ```
 
-Now when your read indicates that portions of the data come from different
-places you can have this turn into the appropriate queries needed to
-compose data from disparate sources into your final app state.
+This tells Om the abstract names of your remotes (:serverA and :serverB), and your supplied send function takes two arguments: A remote query map (keyed by abstract remote name, value is the query to send) and a merge-callback.
 
-Of course, you have to manage all of the specifics of the app state itself.
+You send the queries off to the respective server, and as each response arrives you can pass the result into
+the merge-callback.
 
-
+Note that the default merge algorithm is rather naive. You may need to supply the reconciler with `:merge-tree` and possibly `merge-refs`, `migrate`, and `id-key`.
