@@ -105,7 +105,7 @@ The colocated queries come with some cost. In particular, you should recognize:
 
 - A query on a component is a composable fragment of the overall query of the application. 
 - The overall query must compose to root.
-- The root must be unabiguous or you have no idea what to actually read.
+- The root must be unambiguous or you have no idea what to actually read.
 
 However, the final benefits include:
 
@@ -132,7 +132,7 @@ changes. But the fact remains that those bits of real and derived data have
 changed, and some part of the UI that ran the mutation **might** depend on them.
 
 So, we would like the author of the UI to be able to **indicate** which of these
-they have interest in. 
+they have an interest in. 
 
 Relay addresses this with the concept of the "Fat Query". Here's how it works:
 Any mutation declares a query that includes all of the different things
@@ -162,7 +162,7 @@ Say you have a UI that shows the current friend count in one corner, and has a
 list of "people you might know". Each person has a "Friend" button.
 
 ```
-     Friend 23
+     Friends: 23
 
            +-------------------------+
            | Joe             Friend  |
@@ -207,7 +207,7 @@ correct.
 
 Your application state can take any form you want. It can be in a browser
 database, a cljs map held by an atom, etc. The representation of your
-state needs to be something you can reason about and maniuplate.
+state needs to be something you can reason about and manipulate.
 
 It is also required that this state be normalized (which Om Next
 can automatically do, but for this document, we'll use something
@@ -263,7 +263,7 @@ For reference, here are the defined grammar elements:
   :comment [...subquery...] }             ;;union
 ```
 
-*RECOMMENDATAION*: Even if you do not plan to use Datomic, I highly recommend
+*RECOMMENDATION*: Even if you do not plan to use Datomic, I highly recommend
 going through the [Datomic Pull Tutorial](http://docs.datomic.com/pull.html).
 It will really help you with Om Next queries.
 
@@ -372,7 +372,7 @@ vector of (zero or more) things *or* a singleton *object* that contains key
 { :kw 21 :j [{ :k 42 } {:k 43}] } 
 ```
 
-Dealing with recursive queries is a natural fit for a recusive algorithm, and it
+Dealing with recursive queries is a natural fit for a recursive algorithm, and it
 is perfectly fine to invoke the `parser` function to descend the query. In fact,
 the `parser` is passed as part of your environment.
 
@@ -385,7 +385,7 @@ So, the read function you write:
         - `:query`: **if** the query had one E.g. `{:people [:user/name]}` has `:query` `[:user/name]`
     - A key whose form may vary based on the grammar form used (e.g. `:user/name`).
     - Parameters (which are nil if not supplied in the query)
-- Must return a value that has the shape implied the grammar element being read.
+- Must return a value that has the shape implied by the grammar element being read.
 
 The parse will create the output map.
 
@@ -451,7 +451,7 @@ and you should see the following output:
 ### Reading a join
 
 Of course, your app state probably has some more structure to it.
-Joins are the naturally recursive, and if we revert back to
+Joins are naturally recursive, and if we revert back to
 our old parser that thinks `42` is right for all questions:
 
 ```clj
@@ -515,7 +515,7 @@ The first (possibly surprising thing) is that your result includes a nested
 object, and you didn't even need to create it (the internals of the parser
 did that).
 
-Next you should remember that join implies a there could be one OR many results.
+Next you should remember that join implies there could be one OR many results.
 The singleton case is fine (e.g. putting a single map there). If there are
 multiple results it should be a vector. 
 
@@ -541,7 +541,7 @@ so, but it's our data and we can do what we want to!
     :people/by-id { 
             1 { :id 1 :name "Sally" :age 22 :married false }
             2 { :id 2 :name "Joe" :age 22 :married false }
-            3 { :id 3 :name "Paul" :age 22 :married true }
+            3 { :id 3 :name "Paul" :age 22 :married true :married-to 2}
             4 { :id 4 :name "Mary" :age 22 :married false } }
      }))
 ```
@@ -796,7 +796,7 @@ reference means you end up with a double-nested vector:
 [ [:people/by-id 42] ]
 ```
 
-means look up a person whose id 42. The response will be:
+means look up a person whose id is 42. The response will be:
 
 ```clj
 { [:people/by-id 42] ...whatever your read returns... }
@@ -810,7 +810,7 @@ to say that this couldn't be a more complex object (e.g. a Datascript Entity).
 In the earlier example of writing read/parser, the app state was using raw numbers
 as IDs. For demonstration purposes this was simpler (in that it required no
 further explanation), but you'll find it much easier to reason about your code
-if you store your references in the query grammar format above. It make the 
+if you store your references in the query grammar format above. It makes the 
 data more obvious, and it also makes it trivial to write your read methods since
 the incoming key can just go straight to a `get-in`. Below is an example of
 our previous app state refactored to use reference notation:
@@ -936,7 +936,7 @@ I'm sure others will write macros. Whatever.
 So, the summary of facts we covered so far:
 
 - Mutation grammar is just data. It looks like function calls, but should be
-  passed to transact as data (for transact to run the `parser` on, not the cljs compiler)
+  passed to `transact!` as data (for `transact!` to run the `parser` on, not the cljs compiler)
 - The grammar uses lists, which the compiler will be sorely tempted to interpret
   into function calls.
 - Use quoting (or whatever mechanism you want) to make sure `transact!` receives
@@ -1025,14 +1025,14 @@ the contents of `@app-state` will go up by amount `n`.
 *NOTE*: You should not, in general, call `transact!` directly on the
 reconciler. Such a call is legal, but Om Next uses the current UI tree-path
 of the component to help it figure out what in the UI should update. If you
-call it from the reconciler directly you lose that context. If you are not in
+call it on the reconciler directly you lose that context. If you are not in
 the context of the UI, then the API is NOT stable on how you should push in the
 change. The function `merge!` may be where "remote control" lands.
 
 ### Notes on Mutate
 
 If you've done the Normalization tutorial, you know that Om will be happy to
-take a tree of data and normalize it be replacing objects with their `Ident`
+take a tree of data and normalize it by replacing objects with their `Ident`
 while creating tables of those objects.
 
 The CRUD operations you do to your app state will need to deal with this fact.
@@ -1045,7 +1045,7 @@ The methods for doing this are as follows:
 - Read: Covered under queries
 - Update: If the object has an Ident, update the value in the generated table.
   If the object does not, just update the singleton object in place.
-- Delete: Remove the item from the UI. IF you are sure the UI no longer needs
+- Delete: Remove the item from the UI. If you are sure the UI no longer needs
   the item, then it is also safe to remove it from the generated tables.
 
 In cases where you're dealing with Om-normalized application state, you may
@@ -1179,7 +1179,7 @@ If you render this UI, then any number of B/C components might render
 Let's say your query result is:
 
 ```clj
-[:stuff 42 :c-stuff [ {:attr 1} {:attr 2} ]]
+{:stuff 42 :c-stuff [ {:attr 1} {:attr 2} ]}
 ```
 
 then you can imagine that the *query result tree* looks like:
@@ -1280,7 +1280,7 @@ you can understand how the mutation story works with the UI.
 ### Building your UI
 
 So, you now have enough information to understand how to compose a basic
-(although somewhat statically strucutred) UI:
+(although somewhat statically structured) UI:
 
 - A top-level query is required. Om Next runs the query and works in the path
   information from the UI root. If you drop the query from your root UI node, none will run.
@@ -1313,7 +1313,7 @@ solution to this problem is to include queries with any **call** to a mutation.
 Mutations themselves should include a "Fat Query" as their `:value` which 
 indicates any of the things you might **want** to request after a mutation.
 
-If you consider the kinds of things UI's show:
+If you consider the kinds of things UIs show:
 
 1. Data that comes directly from a uniquely identifiable (entity-like) thing.
 2. Data that is derived (aggregates, e.g. how many friends do I have right now?)
